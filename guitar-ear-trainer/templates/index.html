@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Guitar Ear Trainer 🎸</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#020617; }
+  /* ---- Fretboard marker states (SVG) ---- */
+  .mk circle { transition: fill .12s ease, stroke .12s ease; }
+  .mk text   { font: 700 13px ui-sans-serif, system-ui, sans-serif; pointer-events:none; }
+
+  .mk.pending circle { fill:#0f172a; stroke:#475569; stroke-width:2; }
+  .mk.pending text   { fill:#94a3b8; }
+
+  .mk.tonic.pending circle { fill:#451a03; stroke:#f59e0b; stroke-width:3; }
+  .mk.tonic.pending text   { fill:#fbbf24; }
+
+  .mk.current circle { fill:#f59e0b; stroke:#fde68a; stroke-width:3.5; }
+  .mk.current text   { fill:#0b1220; }
+  .mk.current { transform-box: fill-box; transform-origin:center; animation: pulse 1.1s ease-in-out infinite; }
+
+  .mk.done circle { fill:#16a34a; stroke:#86efac; stroke-width:3; }
+  .mk.done text   { fill:#04210f; }
+
+  @keyframes pulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.22); } }
+
+  /* ---- Sequence chips ---- */
+  .chip { transition: all .15s ease; }
+  .chip.current { box-shadow:0 0 0 2px #fde68a; }
+
+  /* ---- OK overlay ---- */
+  #okOverlay { transition: opacity .25s ease, transform .25s ease; }
+  #okOverlay.show { opacity:1; transform:scale(1); }
+  #okOverlay.hide { opacity:0; transform:scale(.85); pointer-events:none; }
+
+  /* tuner needle */
+  #needle { transition: left .08s linear; }
+
+  /* excluded strings on the neck */
+  #fretboard line.str-excluded { opacity:.16; stroke-dasharray:5 6; }
+  #fretboard text.lbl-excluded { opacity:.30; }
+  .string-chip { transition: all .12s ease; }
+</style>
+</head>
+<body class="text-slate-200 min-h-screen">
+
+  <div class="max-w-6xl mx-auto px-4 py-6">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between flex-wrap gap-3 mb-5">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+          🎸 Guitar Ear Trainer
+        </h1>
+        <p class="text-slate-400 text-sm">Entrena tu oído y el diapasón · guitarra y bajo · afinación estándar</p>
+      </div>
+      <div id="micStatus" class="flex items-center gap-2 text-sm px-3 py-1.5 rounded-full bg-slate-800/80 border border-slate-700">
+        <span id="micDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+        <span id="micText" class="text-slate-300">Micrófono inactivo</span>
+      </div>
+    </header>
+
+    <!-- Main: fretboard (clean) + lateral note panel -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+      <!-- Fretboard — the fret position is hidden so it's real training -->
+      <section class="lg:col-span-2 relative bg-slate-900/70 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <span id="boardLabel" class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Mástil · Guitarra · afinación EADGBE</span>
+          <button id="revealBtn" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">👁 Ver posición</button>
+        </div>
+        <div class="overflow-x-auto">
+          <svg id="fretboard" viewBox="0 0 1100 340" class="w-full min-w-[640px]" role="img" aria-label="Mástil de guitarra"></svg>
+        </div>
+
+        <!-- String include/exclude controls -->
+        <div class="mt-3 flex items-center gap-2 flex-wrap">
+          <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Cuerdas activas:</span>
+          <div id="stringToggles" class="flex gap-1.5 flex-wrap"></div>
+          <button id="allStringsBtn" class="text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">Todas</button>
+          <button id="excludePlayBtn" class="text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">🎤 Excluir tocando: OFF</button>
+        </div>
+
+        <!-- OK overlay -->
+        <div id="okOverlay" class="hide absolute inset-0 flex items-center justify-center">
+          <div class="bg-green-500/95 text-green-950 rounded-3xl px-10 py-7 text-center shadow-2xl">
+            <div class="text-5xl sm:text-7xl font-black">¡OK!</div>
+            <div class="text-base sm:text-lg font-semibold mt-1">Secuencia completada ✔</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lateral panel: WHAT to play (nota + cuerda), nunca el traste -->
+      <aside class="lg:col-span-1 bg-gradient-to-br from-indigo-600/25 to-fuchsia-600/10 border border-indigo-500/30 rounded-2xl p-5 flex flex-col">
+        <div id="challengeTitle" class="text-xs uppercase tracking-widest text-indigo-300 font-bold">Listo para empezar</div>
+        <div id="bigNote" class="mt-3 text-3xl font-black text-white leading-tight">—</div>
+        <div id="bigSub" class="mt-1 text-base text-amber-300 font-semibold"></div>
+        <div id="instruction" class="mt-3 text-slate-300 text-sm">
+          Elige un modo y pulsa <span class="text-amber-400">“Random Note”</span>. La consigna se dirá en voz alta 🔊.
+        </div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button id="repeatVoiceBtn" class="text-sm px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">🔊 Repetir voz</button>
+          <button id="voiceToggleBtn" class="text-sm px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold transition">Voz: ON</button>
+        </div>
+        <p class="mt-2 text-[11px] text-slate-500">El micro se silencia solo mientras habla. 🎧 Con auriculares va aún mejor.</p>
+
+        <div class="mt-5">
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Progreso</div>
+          <div id="chips" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div id="hint" class="text-amber-300/90 text-sm mt-4 hidden"></div>
+      </aside>
+    </div>
+
+    <!-- Controls -->
+    <section class="mt-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+      <div class="sm:col-span-3">
+        <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1 font-semibold">Instrumento</label>
+        <select id="instrumentSelect"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="guitar">🎸 Guitarra (6 cuerdas)</option>
+          <option value="bass">🎸 Bajo (4 cuerdas)</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-4">
+        <label class="block text-xs uppercase tracking-wider text-slate-400 mb-1 font-semibold">Modo de juego</label>
+        <select id="modeSelect"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="single">Single note (una sola nota)</option>
+          <optgroup label="Modos griegos (escala completa, una octava)">
+            <option value="scale:ionian">Jónico / Mayor</option>
+            <option value="scale:dorian">Dórico</option>
+            <option value="scale:phrygian">Frigio</option>
+            <option value="scale:lydian">Lidio</option>
+            <option value="scale:mixolydian">Mixolidio</option>
+            <option value="scale:aeolian">Eolio / Menor natural</option>
+            <option value="scale:locrian">Locrio</option>
+          </optgroup>
+          <optgroup label="Intervalos desde la tónica">
+            <option value="interval:3rd">3rd · Tercera (single note)</option>
+            <option value="interval:5th">5th · Quinta (single note)</option>
+            <option value="interval:7th">7th · Séptima (single note)</option>
+          </optgroup>
+          <option value="random">🎲 Random completo (mezcla aleatoria)</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-3 flex items-end">
+        <button id="randomBtn"
+          class="w-full h-[52px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[.98] transition text-slate-950 text-lg font-extrabold shadow-lg shadow-amber-500/20">
+          🎲 Random Note
+        </button>
+      </div>
+
+      <div class="sm:col-span-2 flex items-end">
+        <button id="skipBtn"
+          class="w-full h-[52px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 transition text-slate-200 font-semibold">
+          Saltar ⏭
+        </button>
+      </div>
+    </section>
+
+    <!-- Tuner / live detection -->
+    <section class="mt-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Detección en vivo</span>
+        <span id="tunerFreq" class="text-xs text-slate-500 font-mono">— Hz</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <div class="text-4xl font-black w-24 text-center" id="tunerNote">–</div>
+        <div class="flex-1">
+          <div class="relative h-3 rounded-full bg-slate-800 overflow-hidden">
+            <div class="absolute left-1/2 top-0 bottom-0 w-px bg-slate-500"></div>
+            <div id="needle" class="absolute top-[-3px] w-2.5 h-[18px] rounded bg-amber-400" style="left:50%;"></div>
+          </div>
+          <div class="flex justify-between text-[10px] text-slate-500 mt-1 font-mono">
+            <span>-50¢</span><span id="tunerCents">0 ¢</span><span>+50¢</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-slate-600 text-xs mt-6">
+      Pitch detection por autocorrelación (Web Audio API) · rango 70–1100 Hz · 100% en el navegador.
+    </footer>
+  </div>
+
+<script>
+/* ===========================================================================
+   Guitar Ear Trainer — frontend logic
+   - SVG fretboard rendering
+   - Web Audio API microphone capture + autocorrelation pitch detection
+   - Game loop: match played notes (by pitch class) against the challenge
+   ===========================================================================*/
+
+/* -------------------- Music constants (mirror backend) -------------------- */
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SPANISH = {C:'Do','C#':'Do#',D:'Re','D#':'Re#',E:'Mi',F:'Fa','F#':'Fa#',G:'Sol','G#':'Sol#',A:'La','A#':'La#',B:'Si'};
+// Instruments (standard tunings). open_midi listed high -> low (string 1 first).
+const INSTRUMENTS = {
+  guitar: { label: 'Guitarra (6 cuerdas)', tuning: 'EADGBE',
+            openMidi: [64,59,55,50,45,40], labels: ['e','B','G','D','A','E'],
+            freqMin: 70, freqMax: 1100, fftSize: 2048 },
+  bass:   { label: 'Bajo (4 cuerdas)', tuning: 'EADG',
+            openMidi: [43,38,33,28], labels: ['G','D','A','E'],
+            freqMin: 38, freqMax: 700, fftSize: 4096 },  // low E (E1) ≈ 41 Hz
+};
+let INST = 'guitar';
+const cfg = () => INSTRUMENTS[INST];
+// These mirror the current instrument; updated by setInstrument().
+let OPEN_MIDI = INSTRUMENTS.guitar.openMidi;
+let STRING_LABEL = INSTRUMENTS.guitar.labels;
+const NUM_FRETS = 15;
+const SINGLE_INLAYS = [3,5,7,9,15];
+const DOUBLE_INLAYS = [12];
+
+/* -------------------- SVG geometry -------------------- */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const BOARD = { left: 64, right: 1066, top: 50, bottom: 286 };
+const FRET_W = (BOARD.right - BOARD.left) / NUM_FRETS;
+const nStrings = () => OPEN_MIDI.length;                                // 6 (guitar) or 4 (bass)
+const stringGap = () => (BOARD.bottom - BOARD.top) / (nStrings() - 1);  // vertical spacing
+
+function wireX(i)   { return BOARD.left + i * FRET_W; }                 // fret-wire x
+function fretX(f)   { return f === 0 ? BOARD.left - 28 : BOARD.left + (f - 0.5) * FRET_W; } // marker x
+function stringY(s) { return BOARD.top + s * stringGap(); }             // string index 0..n-1
+
+const svg = document.getElementById('fretboard');
+let markersLayer = null;
+
+function el(tag, attrs) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+
+function buildBoard() {
+  svg.innerHTML = '';
+
+  // Fingerboard background
+  svg.appendChild(el('rect', {
+    x: BOARD.left, y: BOARD.top - 14, width: BOARD.right - BOARD.left, height: (BOARD.bottom - BOARD.top) + 28,
+    rx: 6, fill: '#1c1411', stroke: '#3f2e23', 'stroke-width': 1
+  }));
+
+  // Inlays (fret markers on the wood)
+  const midY = (BOARD.top + BOARD.bottom) / 2;
+  const topY = BOARD.top + (BOARD.bottom - BOARD.top) * 0.3;
+  const botY = BOARD.top + (BOARD.bottom - BOARD.top) * 0.7;
+  SINGLE_INLAYS.forEach(f => {
+    if (f <= NUM_FRETS) svg.appendChild(el('circle', { cx: fretX(f), cy: midY, r: 6, fill: '#5b4636' }));
+  });
+  DOUBLE_INLAYS.forEach(f => {
+    if (f <= NUM_FRETS) {
+      svg.appendChild(el('circle', { cx: fretX(f), cy: topY, r: 6, fill: '#5b4636' }));
+      svg.appendChild(el('circle', { cx: fretX(f), cy: botY, r: 6, fill: '#5b4636' }));
+    }
+  });
+
+  // Nut (fret 0) — thick
+  svg.appendChild(el('line', { x1: wireX(0), y1: BOARD.top - 14, x2: wireX(0), y2: BOARD.bottom + 14, stroke: '#e2e8f0', 'stroke-width': 6, 'stroke-linecap': 'round' }));
+
+  // Fret wires
+  for (let i = 1; i <= NUM_FRETS; i++) {
+    svg.appendChild(el('line', { x1: wireX(i), y1: BOARD.top - 14, x2: wireX(i), y2: BOARD.bottom + 14, stroke: '#64748b', 'stroke-width': 2 }));
+  }
+
+  // Strings (thicker toward the lowest string)
+  const n = nStrings();
+  for (let s = 0; s < n; s++) {
+    svg.appendChild(el('line', { 'data-string': s, x1: BOARD.left, y1: stringY(s), x2: BOARD.right, y2: stringY(s), stroke: '#9aa6b2', 'stroke-width': 1 + s * (5 / n) }));
+    // open-string label
+    const lbl = el('text', { 'data-string': s, x: BOARD.left - 46, y: stringY(s) + 5, 'text-anchor': 'middle', fill: '#94a3b8', font: '700 14px ui-sans-serif' });
+    lbl.textContent = STRING_LABEL[s];
+    svg.appendChild(lbl);
+    const num = el('text', { 'data-string': s, x: BOARD.left - 46, y: stringY(s) - 12, 'text-anchor': 'middle', fill: '#475569', font: '600 9px ui-sans-serif' });
+    num.textContent = (s + 1);
+    svg.appendChild(num);
+  }
+
+  // Fret numbers
+  for (let f = 1; f <= NUM_FRETS; f++) {
+    const t = el('text', { x: fretX(f), y: BOARD.bottom + 36, 'text-anchor': 'middle', fill: '#64748b', font: '600 11px ui-sans-serif' });
+    t.textContent = f;
+    svg.appendChild(t);
+  }
+
+  // Markers layer always on top
+  markersLayer = el('g', { id: 'markers' });
+  svg.appendChild(markersLayer);
+}
+
+/* Draw the challenge note markers */
+function renderMarkers(notes) {
+  markersLayer.innerHTML = '';
+  notes.forEach((n, i) => {
+    const g = el('g', { class: 'mk ' + (n.degree === 'T' ? 'tonic ' : '') + 'pending' });
+    g.dataset.index = i;
+    g.appendChild(el('circle', { cx: fretX(n.fret), cy: stringY(n.string), r: 15 }));
+    const t = el('text', { x: fretX(n.fret), y: stringY(n.string) + 4.5, 'text-anchor': 'middle' });
+    t.textContent = n.name;
+    g.appendChild(t);
+    markersLayer.appendChild(g);
+  });
+}
+
+/* Chips (in the side panel) always show progress. */
+function setChipProgress(i) {
+  document.querySelectorAll('#chips .chip').forEach((c, idx) => {
+    if (idx < i)        c.className = 'chip px-3 py-1.5 rounded-lg text-sm font-bold bg-green-500 text-green-950';
+    else if (idx === i) c.className = 'chip current px-3 py-1.5 rounded-lg text-sm font-bold bg-amber-500 text-slate-950';
+    else                c.className = 'chip px-3 py-1.5 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700';
+  });
+}
+
+/* Fretboard markers reflect the same progress — but only when they're shown. */
+function setMarkerProgress(i) {
+  markersLayer.querySelectorAll('.mk').forEach((g, idx) => {
+    g.classList.remove('current', 'done', 'pending');
+    g.classList.toggle('tonic', state.challenge.notes[idx].degree === 'T');
+    if (idx < i)        g.classList.add('done');
+    else if (idx === i) g.classList.add('current');
+    else                g.classList.add('pending');
+  });
+}
+
+/* The position is HIDDEN during the challenge (real training). Markers appear
+   only when the user toggles "Ver posición", and as feedback once completed. */
+function refreshMarkers() {
+  const show = state.reveal || state.completed;
+  if (!state.challenge || !show) { markersLayer.innerHTML = ''; return; }
+  renderMarkers(state.challenge.notes);
+  setMarkerProgress(state.completed ? state.challenge.notes.length : state.index);
+}
+
+function setProgress(i) { setChipProgress(i); refreshMarkers(); }
+
+/* -------------------- String include / exclude -------------------- */
+function allowedStrings() {
+  const a = [];
+  for (let s = 0; s < OPEN_MIDI.length; s++) if (!state.excluded.has(s)) a.push(s);
+  return a;
+}
+function stringChipClass(s) {
+  const ex = state.excluded.has(s);
+  return 'string-chip px-2 py-1 rounded-md text-xs font-bold border ' +
+    (ex ? 'bg-slate-900 text-slate-600 border-slate-800 line-through'
+        : 'bg-emerald-700/80 text-white border-emerald-600');
+}
+function renderStringToggles() {
+  const box = document.getElementById('stringToggles');
+  box.innerHTML = '';
+  for (let s = 0; s < OPEN_MIDI.length; s++) {
+    const b = document.createElement('button');
+    b.dataset.string = s;
+    b.className = stringChipClass(s);
+    b.textContent = (s + 1) + '·' + STRING_LABEL[s];
+    b.title = 'Cuerda ' + (s + 1) + ' (' + STRING_LABEL[s] + ') — clic para activar/desactivar';
+    b.addEventListener('click', () => toggleString(s));
+    box.appendChild(b);
+  }
+}
+function applyExclusions() {
+  document.querySelectorAll('#stringToggles .string-chip').forEach(b => { b.className = stringChipClass(+b.dataset.string); });
+  svg.querySelectorAll('line[data-string]').forEach(l => l.classList.toggle('str-excluded', state.excluded.has(+l.dataset.string)));
+  svg.querySelectorAll('text[data-string]').forEach(t => t.classList.toggle('lbl-excluded', state.excluded.has(+t.dataset.string)));
+}
+function toggleString(s) {
+  if (state.excluded.has(s)) {
+    state.excluded.delete(s);
+  } else {
+    if (OPEN_MIDI.length - state.excluded.size <= 1) { showHint('Debe quedar al menos una cuerda activa.'); return; }
+    state.excluded.add(s);
+  }
+  applyExclusions();
+}
+function setExcludeMode(on) {
+  state.excludeMode = on;
+  const b = document.getElementById('excludePlayBtn');
+  b.textContent = '🎤 Excluir tocando: ' + (on ? 'ON' : 'OFF');
+  b.classList.toggle('bg-amber-500', on);
+  b.classList.toggle('text-slate-950', on);
+  b.classList.toggle('bg-slate-800', !on);
+  b.classList.toggle('text-slate-300', !on);
+  if (on) {
+    state.listening = false;                 // pause challenge matching
+    state.exStableMidi = -1; state.exStableCount = 0; state.exCooldownUntil = 0;
+    showHint('Modo excluir: toca una cuerda AL AIRE para activarla o desactivarla.');
+  } else {
+    hideHint();
+    state.listening = !!state.challenge && audio.running;
+  }
+}
+/* While in exclude mode, a plucked OPEN string toggles its inclusion. */
+function handleExclude(freq) {
+  const { midi, pc } = freqToData(freq);
+  if (midi === state.exStableMidi) state.exStableCount++;
+  else { state.exStableMidi = midi; state.exStableCount = 1; }
+  if (state.exStableCount !== 3) return;                 // stable read -> act once
+  if (performance.now() < state.exCooldownUntil) return;
+
+  // Identify the string: prefer a unique open pitch-class (robust to octave
+  // errors on low strings), else disambiguate by exact open MIDI.
+  const n = OPEN_MIDI.length;
+  const pcm = [];
+  for (let i = 0; i < n; i++) if ((((OPEN_MIDI[i] % 12) + 12) % 12) === pc) pcm.push(i);
+  let s = -1;
+  if (pcm.length === 1) s = pcm[0];
+  else for (let i = 0; i < n; i++) if (OPEN_MIDI[i] === midi) { s = i; break; }
+  if (s < 0) return;
+
+  const wasEx = state.excluded.has(s);
+  if (wasEx) {
+    state.excluded.delete(s);
+  } else {
+    if (n - state.excluded.size <= 1) { showHint('Debe quedar al menos una cuerda activa.'); state.exCooldownUntil = performance.now() + 800; return; }
+    state.excluded.add(s);
+  }
+  applyExclusions();
+  state.exCooldownUntil = performance.now() + 900;
+  const verb = wasEx ? 'incluida' : 'excluida';
+  showHint('Cuerda ' + (s + 1) + ' (' + STRING_LABEL[s] + ') ' + verb + '. Modo excluir activo.');
+  speak(ORD_SPOKEN[s] + ' cuerda ' + verb, true);        // voice feedback (mutes mic while talking)
+}
+
+function renderChips(notes) {
+  const box = document.getElementById('chips');
+  box.innerHTML = '';
+  notes.forEach(n => {
+    const c = document.createElement('div');
+    c.className = 'chip px-3 py-1.5 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700';
+    const deg = (n.degree && n.degree !== 'T') ? n.degree : (n.degree === 'T' ? 'T' : '');
+    c.innerHTML = `${n.name_es} <span class="opacity-70">(${n.name})</span>` + (deg ? ` <span class="opacity-60 text-xs">· ${deg}</span>` : '');
+    box.appendChild(c);
+  });
+}
+
+/* -------------------- Lateral panel + Spanish voice -------------------- */
+const ORD_FEM    = ['1ª','2ª','3ª','4ª','5ª','6ª'];
+const ORD_SPOKEN = ['primera','segunda','tercera','cuarta','quinta','sexta'];
+const SCALE_DISPLAY    = { ionian:'Escala Mayor', dorian:'Modo Dórico', phrygian:'Modo Frigio', lydian:'Modo Lidio', mixolydian:'Modo Mixolidio', aeolian:'Escala menor', locrian:'Modo Locrio' };
+const SCALE_SPOKEN     = { ionian:'Escala mayor', dorian:'Modo dórico', phrygian:'Modo frigio', lydian:'Modo lidio', mixolydian:'Modo mixolidio', aeolian:'Escala menor natural', locrian:'Modo locrio' };
+const INTERVAL_DISPLAY = { '3rd':'3ª Mayor', '5th':'5ª Justa', '7th':'7ª Mayor' };
+const INTERVAL_SPOKEN  = { '3rd':'La tercera mayor', '5th':'La quinta justa', '7th':'La séptima mayor' };
+
+const fancyNote  = s => s.replace('#', '♯');          // "Re#" -> "Re♯"  (display)
+const spokenNote = s => s.replace('#', ' sostenido'); // "Re#" -> "Re sostenido" (voice)
+
+/* Fill the side panel with the note + string (never the fret). */
+function renderSidePanel(ch) {
+  const titleEl = document.getElementById('challengeTitle');
+  const bigEl   = document.getElementById('bigNote');
+  const subEl   = document.getElementById('bigSub');
+  const instr   = document.getElementById('instruction');
+  const ord = ORD_FEM[ch.root.string];
+  titleEl.textContent = ch.title;
+  instr.textContent = ch.instruction;
+
+  if (ch.mode === 'single') {
+    bigEl.className = 'mt-3 text-6xl font-black text-white leading-tight';
+    bigEl.textContent = fancyNote(ch.root.name_es);
+    subEl.textContent = `${ord} cuerda · (${ch.root.name})`;
+  } else if (ch.mode.startsWith('scale:')) {
+    const k = ch.mode.split(':')[1];
+    bigEl.className = 'mt-3 text-3xl font-black text-white leading-tight';
+    bigEl.textContent = `${SCALE_DISPLAY[k]} de ${fancyNote(ch.root.name_es)}`;
+    subEl.textContent = `Empieza en la ${ord} cuerda · (${ch.root.name})`;
+  } else {
+    const k = ch.mode.split(':')[1];
+    bigEl.className = 'mt-3 text-3xl font-black text-white leading-tight';
+    bigEl.textContent = `${INTERVAL_DISPLAY[k]} de ${fancyNote(ch.root.name_es)}`;
+    subEl.textContent = `Desde la ${ord} cuerda · (${ch.root.name})`;
+  }
+}
+
+/* Build the spoken Spanish phrase from the challenge. */
+function buildSpeech(ch) {
+  const ord  = ORD_SPOKEN[ch.root.string];
+  const root = spokenNote(ch.root.name_es);
+  if (ch.mode === 'single')            return `${root} en la ${ord} cuerda`;
+  if (ch.mode.startsWith('scale:'))    return `${SCALE_SPOKEN[ch.mode.split(':')[1]]} de ${root}, empezando en la ${ord} cuerda`;
+  if (ch.mode.startsWith('interval:')) return `${INTERVAL_SPOKEN[ch.mode.split(':')[1]]} de ${root}, desde la ${ord} cuerda`;
+  return ch.instruction;
+}
+
+/* Web Speech API — choose a Spanish voice when the browser offers one. */
+let esVoice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices();
+  esVoice = vs.find(v => /^es-ES/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+function speak(text, force) {
+  if (!('speechSynthesis' in window) || !text) return;
+  if (!state.voiceOn && !force) return;       // voice turned off (explicit "Repetir" bypasses)
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'es-ES'; u.rate = 0.98; u.pitch = 1;
+  if (esVoice) u.voice = esVoice;
+
+  // Mute the mic for the whole duration of the speech (+ a short tail).
+  state.speaking = true;
+  state.muteUntil = performance.now() + 8000;  // safety cap until onend fires
+  u.onstart = () => { state.speaking = true; };
+  const release = () => { state.speaking = false; state.muteUntil = performance.now() + 400; };
+  u.onend = release;
+  u.onerror = release;
+  speechSynthesis.speak(u);
+}
+
+/* ============================ GAME STATE ============================ */
+const state = {
+  challenge: null,
+  index: 0,
+  matchFrames: 0,
+  listening: false,
+  reveal: false,      // user toggled "Ver posición"
+  completed: false,   // current challenge finished (reveal as feedback)
+  lastSpeech: '',     // last spoken phrase (for the repeat button)
+  voiceOn: true,      // Spanish TTS enabled
+  speaking: false,    // TTS is currently talking -> mute the mic
+  muteUntil: 0,       // keep muted a bit after speech ends (tail)
+  _muted: false,      // last mute state (to avoid redundant UI updates)
+  excluded: new Set(),// string indices temporarily excluded from challenges
+  excludeMode: false, // "play a string to toggle it" mode
+  exStableMidi: -1,   // debounce for the play-to-exclude detector
+  exStableCount: 0,
+  exCooldownUntil: 0,
+};
+const NEEDED_FRAMES = 3;   // consecutive detections of the expected note before it counts
+
+/* ============================ AUDIO ============================ */
+const audio = { ctx: null, analyser: null, buf: null, running: false, stream: null };
+
+async function ensureMic() {
+  if (audio.running) return true;
+  try {
+    audio.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+    audio.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.ctx.state === 'suspended') await audio.ctx.resume();
+    const src = audio.ctx.createMediaStreamSource(audio.stream);
+    audio.analyser = audio.ctx.createAnalyser();
+    audio.analyser.fftSize = cfg().fftSize;     // 2048 guitar / 4096 bass (for low E)
+    src.connect(audio.analyser);
+    audio.buf = new Float32Array(audio.analyser.fftSize);
+    audio.running = true;
+    setMicStatus('on');
+    requestAnimationFrame(audioLoop);
+    return true;
+  } catch (e) {
+    console.error(e);
+    setMicStatus('error');
+    showHint('No se pudo acceder al micrófono. Revisa los permisos del navegador. El reto se muestra igualmente.');
+    return false;
+  }
+}
+
+function audioLoop() {
+  if (!audio.running) return;
+
+  // While the app is speaking (and a short tail after), ignore the mic so it
+  // doesn't detect "notes" in its own voice coming through the speakers.
+  const muted = state.speaking || performance.now() < state.muteUntil;
+  if (muted !== state._muted) {
+    state._muted = muted;
+    setMicStatus(muted ? 'speaking' : (audio.running ? 'on' : 'off'));
+  }
+
+  if (muted) {
+    updateTuner(-1);
+    state.matchFrames = 0;
+  } else {
+    audio.analyser.getFloatTimeDomainData(audio.buf);
+    const freq = autoCorrelate(audio.buf, audio.ctx.sampleRate);
+    updateTuner(freq);
+    if (freq > 0) {
+      if (state.excludeMode) handleExclude(freq); // play-a-string-to-toggle mode
+      else onDetected(freq);                      // normal challenge matching
+    } else {
+      state.matchFrames = Math.max(0, state.matchFrames - 1); // decay during silence
+      state.exStableCount = 0; state.exStableMidi = -1;
+    }
+  }
+  requestAnimationFrame(audioLoop);
+}
+
+/* ---- Robust autocorrelation (ACF2+) — finds the fundamental frequency.
+   Returns Hz, or -1 if no reliable pitch. Tuned for guitar (70–1100 Hz). ---- */
+function autoCorrelate(buf, sampleRate) {
+  let SIZE = buf.length;
+
+  // signal strength gate
+  let rms = 0;
+  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / SIZE);
+  if (rms < 0.012) return -1; // too quiet -> treat as silence
+
+  // trim near-silent head/tail to sharpen the autocorrelation
+  let r1 = 0, r2 = SIZE - 1;
+  const thres = 0.2;
+  for (let i = 0; i < SIZE / 2; i++) { if (Math.abs(buf[i]) < thres) { r1 = i; break; } }
+  for (let i = 1; i < SIZE / 2; i++) { if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; } }
+
+  const b = buf.slice(r1, r2);
+  SIZE = b.length;
+  if (SIZE < 8) return -1;
+
+  // autocorrelation
+  const c = new Array(SIZE).fill(0);
+  for (let i = 0; i < SIZE; i++)
+    for (let j = 0; j < SIZE - i; j++)
+      c[i] += b[j] * b[j + i];
+
+  // find the first dip, then the highest peak after it
+  let d = 0;
+  while (d < SIZE - 1 && c[d] > c[d + 1]) d++;
+  let maxval = -1, maxpos = -1;
+  for (let i = d; i < SIZE; i++) {
+    if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+  }
+  let T0 = maxpos;
+  if (T0 <= 0) return -1;
+
+  // parabolic interpolation around the peak for sub-sample accuracy
+  const x1 = c[T0 - 1] || 0, x2 = c[T0], x3 = c[T0 + 1] || 0;
+  const a = (x1 + x3 - 2 * x2) / 2;
+  const bb = (x3 - x1) / 2;
+  if (a) T0 = T0 - bb / (2 * a);
+
+  const freq = sampleRate / T0;
+  if (freq < cfg().freqMin || freq > cfg().freqMax) return -1; // out of instrument range
+  return freq;
+}
+
+/* ---- frequency -> note data ---- */
+function freqToData(freq) {
+  const midiFloat = 69 + 12 * Math.log2(freq / 440);
+  const midi = Math.round(midiFloat);
+  const cents = Math.round((midiFloat - midi) * 100);
+  return { midi, cents, pc: ((midi % 12) + 12) % 12 };
+}
+
+/* ============================ MATCHING ============================ */
+function onDetected(freq) {
+  const { midi, pc } = freqToData(freq);
+  if (state.speaking || performance.now() < state.muteUntil) { state.matchFrames = 0; return; }
+  if (!state.listening || !state.challenge) return;
+  if (state.index >= state.challenge.notes.length) return;
+
+  const expected = state.challenge.notes[state.index].pc;
+  if (pc === expected) {
+    state.matchFrames++;
+    if (state.matchFrames >= NEEDED_FRAMES) advance();
+  } else {
+    state.matchFrames = 0; // a different note resets the counter (prevents double-counting a held note)
+  }
+}
+
+function advance() {
+  state.matchFrames = 0;
+  state.index++;
+  if (state.index >= state.challenge.notes.length) {
+    complete();
+  } else {
+    setProgress(state.index);
+  }
+}
+
+function complete() {
+  state.listening = false;
+  state.completed = true;
+  setChipProgress(state.challenge.notes.length); // all chips green
+  refreshMarkers();                              // reveal the positions as feedback
+  showOK(true);
+  beepSuccess();
+  setTimeout(() => { showOK(false); nextChallenge(); }, 1500);
+}
+
+/* ============================ CHALLENGE FLOW ============================ */
+async function fetchChallenge(mode) {
+  try {
+    const res = await fetch('/api/random-challenge?mode=' + encodeURIComponent(mode)
+      + '&instrument=' + encodeURIComponent(INST)
+      + '&strings=' + allowedStrings().join(','));
+    if (!res.ok) throw new Error('bad status');
+    return await res.json();
+  } catch (e) {
+    console.warn('API no disponible, usando generador local.', e);
+    return localGenerate(mode); // offline fallback
+  }
+}
+
+async function nextChallenge() {
+  const mode = document.getElementById('modeSelect').value;
+  const ch = await fetchChallenge(mode);
+  state.challenge = ch;
+  state.index = 0;
+  state.matchFrames = 0;
+  state.completed = false;
+
+  renderSidePanel(ch);       // show note + string in the lateral panel
+  renderChips(ch.notes);
+  setProgress(0);            // chips -> first note current; the neck stays clean
+  hideHint();
+
+  state.lastSpeech = buildSpeech(ch);
+  speak(state.lastSpeech);   // 🔊 announce the challenge in Spanish
+
+  state.listening = audio.running;
+  if (!audio.running) showHint('Activa el micrófono (pulsa Random Note y acepta el permiso) para que la app escuche tus notas.');
+}
+
+async function onRandom() {
+  if (state.excludeMode) setExcludeMode(false);  // leave exclude mode and play
+  await ensureMic();
+  await nextChallenge();
+}
+
+/* ============================ UI HELPERS ============================ */
+function setMicStatus(s) {
+  const dot = document.getElementById('micDot');
+  const txt = document.getElementById('micText');
+  if (s === 'on')    { dot.className = 'w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse'; txt.textContent = 'Escuchando…'; }
+  else if (s === 'speaking') { dot.className = 'w-2.5 h-2.5 rounded-full bg-indigo-400 animate-pulse'; txt.textContent = '🔊 Diciendo la consigna…'; }
+  else if (s === 'error') { dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500'; txt.textContent = 'Micrófono bloqueado'; }
+  else { dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500'; txt.textContent = 'Micrófono inactivo'; }
+}
+
+function showOK(show) {
+  const o = document.getElementById('okOverlay');
+  o.classList.toggle('show', show);
+  o.classList.toggle('hide', !show);
+}
+
+function showHint(msg) { const h = document.getElementById('hint'); h.textContent = msg; h.classList.remove('hidden'); }
+function hideHint() { document.getElementById('hint').classList.add('hidden'); }
+
+function updateTuner(freq) {
+  const noteEl = document.getElementById('tunerNote');
+  const centsEl = document.getElementById('tunerCents');
+  const freqEl = document.getElementById('tunerFreq');
+  const needle = document.getElementById('needle');
+  if (freq <= 0) {
+    noteEl.textContent = '–';
+    centsEl.textContent = '0 ¢';
+    freqEl.textContent = '— Hz';
+    needle.style.left = '50%';
+    return;
+  }
+  const { midi, cents, pc } = freqToData(freq);
+  const oct = Math.floor(midi / 12) - 1;
+  noteEl.textContent = NOTE_NAMES[pc] + oct;
+  noteEl.style.color = Math.abs(cents) <= 6 ? '#4ade80' : '#e2e8f0';
+  centsEl.textContent = (cents > 0 ? '+' : '') + cents + ' ¢';
+  freqEl.textContent = freq.toFixed(1) + ' Hz';
+  const clamped = Math.max(-50, Math.min(50, cents));
+  needle.style.left = (50 + clamped) + '%';
+}
+
+function beepSuccess() {
+  try {
+    const ctx = audio.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.connect(g); g.connect(ctx.destination);
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+    o.frequency.setValueAtTime(880, t);
+    o.frequency.setValueAtTime(1320, t + 0.11);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+    o.start(t); o.stop(t + 0.36);
+  } catch (e) {}
+}
+
+/* ============================ OFFLINE FALLBACK GENERATOR ============================
+   Mirrors music_theory.py so the page also works when opened without the Flask API. */
+const FB_SCALES = {
+  'ionian':     { name_es: 'Escala Mayor (Jónico)',        steps: [0,2,4,5,7,9,11] },
+  'dorian':     { name_es: 'Modo Dórico',                  steps: [0,2,3,5,7,9,10] },
+  'phrygian':   { name_es: 'Modo Frigio',                  steps: [0,1,3,5,7,8,10] },
+  'lydian':     { name_es: 'Modo Lidio',                   steps: [0,2,4,6,7,9,11] },
+  'mixolydian': { name_es: 'Modo Mixolidio',               steps: [0,2,4,5,7,9,10] },
+  'aeolian':    { name_es: 'Escala Menor natural (Eolio)', steps: [0,2,3,5,7,8,10] },
+  'locrian':    { name_es: 'Modo Locrio',                  steps: [0,1,3,5,6,8,10] },
+};
+const FB_INTERVALS = {
+  '3rd': { name_es: '3ª (Tercera mayor)', semitones: 4 },
+  '5th': { name_es: '5ª (Quinta justa)',  semitones: 7 },
+  '7th': { name_es: '7ª (Séptima mayor)', semitones: 11 },
+};
+const ORD = {1:'1ª',2:'2ª',3:'3ª',4:'4ª',5:'5ª',6:'6ª'};
+const SCALE_DEGREES = ['T','2','3','4','5','6','7','T'];
+const rnd = n => Math.floor(Math.random() * n);
+
+function fbName(m){ return NOTE_NAMES[((m%12)+12)%12]; }
+function fbFull(m){ return fbName(m) + (Math.floor(m/12)-1); }
+function fbFindPos(midi, prev) {
+  let best=null, bd=1e9;
+  for (let s=0;s<OPEN_MIDI.length;s++){
+    const fret = midi - OPEN_MIDI[s];
+    if (fret<0 || fret>NUM_FRETS) continue;
+    const d = prev ? Math.abs(fret-prev.fret) + 2.5*Math.abs(s-prev.string) : 0;
+    if (d<bd){ bd=d; best={string:s,fret}; }
+  }
+  return best;
+}
+function fbPositions(seq, root){
+  const out=[root]; let prev=root;
+  for (let i=1;i<seq.length;i++){
+    let p = fbFindPos(seq[i], prev);
+    if (!p){ const fret=Math.max(0,Math.min(NUM_FRETS, seq[i]-OPEN_MIDI[prev.string])); p={string:prev.string,fret}; }
+    out.push(p); prev=p;
+  }
+  return out;
+}
+function fbNote(midi,pos,deg){
+  const name=fbName(midi);
+  return { midi, pc:((midi%12)+12)%12, name, name_es:SPANISH[name], full:fbFull(midi), string:pos.string, fret:pos.fret, degree:deg };
+}
+function localGenerate(mode){
+  if (mode === 'random'){
+    const pool = ['single', ...Object.keys(FB_SCALES).map(k=>'scale:'+k), ...Object.keys(FB_INTERVALS).map(k=>'interval:'+k)];
+    mode = pool[rnd(pool.length)];
+  }
+  // semitone offsets of the whole sequence -> keep the root low enough that
+  // every note stays on the playable neck (mirrors music_theory.py).
+  let offsets;
+  if (mode === 'single') offsets = [0];
+  else if (mode.startsWith('scale:')) offsets = [...FB_SCALES[mode.split(':')[1]].steps, 12];
+  else offsets = [0, FB_INTERVALS[mode.split(':')[1]].semitones];
+  const maxOff = Math.max(...offsets);
+  const MAX_MIDI = Math.max(...OPEN_MIDI) + NUM_FRETS;
+  const allowed = allowedStrings();
+  let string = allowed[rnd(allowed.length)];
+  let maxRootFret = Math.min(NUM_FRETS, MAX_MIDI - maxOff - OPEN_MIDI[string]);
+  if (maxRootFret < 0) { string = allowed.reduce((a, b) => OPEN_MIDI[b] < OPEN_MIDI[a] ? b : a, allowed[0]); maxRootFret = Math.min(NUM_FRETS, MAX_MIDI - maxOff - OPEN_MIDI[string]); }
+  const rootFret = rnd(maxRootFret + 1);
+  const rootMidi = OPEN_MIDI[string] + rootFret;
+  const rootPos = { string, fret: rootFret };
+  const rootName = fbName(rootMidi), rootEs = SPANISH[rootName], strNo = string+1;
+
+  let notes, instruction, title;
+  if (mode === 'single'){
+    notes = [fbNote(rootMidi, rootPos, 'T')];
+    instruction = `Toca la nota ${rootEs} (${rootName}) en la ${ORD[strNo]} cuerda.`;
+    title = `Single note · ${rootEs} (${rootName})`;
+  } else if (isScale){
+    const key = mode.split(':')[1], sc = FB_SCALES[key];
+    const seq = [...sc.steps.map(s=>rootMidi+s), rootMidi+12];
+    const pos = fbPositions(seq, rootPos);
+    notes = seq.map((m,i)=>fbNote(m,pos[i], SCALE_DEGREES[i]||String(i+1)));
+    instruction = `Toca la ${sc.name_es} de ${rootEs} (${rootName}) empezando en la ${ORD[strNo]} cuerda (ascendente, una octava).`;
+    title = `${sc.name_es} · ${rootEs} (${rootName})`;
+  } else { // interval
+    const key = mode.split(':')[1], iv = FB_INTERVALS[key];
+    const seq = [rootMidi, rootMidi+iv.semitones];
+    const pos = fbPositions(seq, rootPos);
+    notes = [fbNote(seq[0],pos[0],'T'), fbNote(seq[1],pos[1],key)];
+    const tn = fbName(seq[1]);
+    instruction = `Desde la tónica ${rootEs} (${rootName}) en la ${ORD[strNo]} cuerda, toca su ${iv.name_es}: ${SPANISH[tn]} (${tn}).`;
+    title = `Intervalo ${iv.name_es} · ${rootEs} (${rootName})`;
+  }
+  return { mode, instrument:INST, title, instruction, tuning:cfg().tuning,
+           num_strings:OPEN_MIDI.length, num_frets:NUM_FRETS,
+           root:{name:rootName,name_es:rootEs,string,fret:rootFret,midi:rootMidi}, notes };
+}
+
+/* ============================ INIT ============================ */
+function updateBoardLabel() {
+  const elx = document.getElementById('boardLabel');
+  if (elx) elx.textContent = `Mástil · ${INSTRUMENTS[INST].label.split(' (')[0]} · afinación ${cfg().tuning}`;
+}
+
+/* Switch instrument: re-point the tuning, redraw the neck, retune the detector. */
+function setInstrument(name) {
+  if (!INSTRUMENTS[name]) return;
+  INST = name;
+  OPEN_MIDI = cfg().openMidi;
+  STRING_LABEL = cfg().labels;
+  if (audio.analyser) {                     // retune the live detector if mic is on
+    audio.analyser.fftSize = cfg().fftSize;
+    audio.buf = new Float32Array(audio.analyser.fftSize);
+  }
+  state.excluded.clear();                   // string sets differ between instruments
+  if (state.excludeMode) setExcludeMode(false);
+  buildBoard();
+  updateBoardLabel();
+  renderStringToggles();
+  applyExclusions();
+  if (state.challenge) nextChallenge();     // fresh challenge that fits this instrument
+  else markersLayer.innerHTML = '';
+}
+
+buildBoard();
+updateBoardLabel();
+renderStringToggles();
+applyExclusions();
+document.getElementById('randomBtn').addEventListener('click', onRandom);
+document.getElementById('skipBtn').addEventListener('click', () => { if (state.challenge) nextChallenge(); });
+document.getElementById('modeSelect').addEventListener('change', () => { if (state.challenge) nextChallenge(); });
+document.getElementById('instrumentSelect').addEventListener('change', (e) => setInstrument(e.target.value));
+document.getElementById('allStringsBtn').addEventListener('click', () => { state.excluded.clear(); applyExclusions(); });
+document.getElementById('excludePlayBtn').addEventListener('click', async () => {
+  await ensureMic();
+  setExcludeMode(!state.excludeMode);
+  if (state.excludeMode) speak('Modo excluir cuerdas. Toca una cuerda al aire para activarla o desactivarla.', true);
+});
+document.getElementById('repeatVoiceBtn').addEventListener('click', () => {
+  speak(state.lastSpeech || (state.challenge ? buildSpeech(state.challenge) : ''), true); // force
+});
+
+const voiceToggleBtn = document.getElementById('voiceToggleBtn');
+voiceToggleBtn.addEventListener('click', () => {
+  state.voiceOn = !state.voiceOn;
+  voiceToggleBtn.textContent = 'Voz: ' + (state.voiceOn ? 'ON' : 'OFF');
+  voiceToggleBtn.classList.toggle('bg-indigo-600', state.voiceOn);
+  voiceToggleBtn.classList.toggle('text-white', state.voiceOn);
+  voiceToggleBtn.classList.toggle('bg-slate-800', !state.voiceOn);
+  voiceToggleBtn.classList.toggle('text-slate-200', !state.voiceOn);
+  if (!state.voiceOn) {                 // stop talking immediately
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    state.speaking = false;
+    state.muteUntil = performance.now() + 200;
+  }
+});
+
+const revealBtn = document.getElementById('revealBtn');
+revealBtn.addEventListener('click', () => {
+  state.reveal = !state.reveal;
+  revealBtn.textContent = state.reveal ? '🙈 Ocultar posición' : '👁 Ver posición';
+  revealBtn.classList.toggle('bg-amber-500', state.reveal);
+  revealBtn.classList.toggle('text-slate-950', state.reveal);
+  revealBtn.classList.toggle('bg-slate-800', !state.reveal);
+  revealBtn.classList.toggle('text-slate-300', !state.reveal);
+  refreshMarkers();
+});
+</script>
+</body>
+</html>
