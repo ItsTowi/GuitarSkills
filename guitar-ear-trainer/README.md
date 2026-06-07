@@ -75,9 +75,9 @@ menos una cuerda activa.
 ### Modos disponibles
 
 - **Single note** — una sola nota.
-- **Modos griegos** (escala completa, una octava ascendente): Jónico/Mayor, Dórico, Frigio, Lidio, Mixolidio, Eolio/Menor natural, Locrio.
-- **Intervalos desde la tónica**: 3rd (3ª mayor), 5th (5ª justa), 7th (7ª mayor).
-- **🎲 Random completo** — mezcla aleatoria de cualquiera de los anteriores.
+- **Modos griegos** (escala completa, una octava ascendente): Jónico/Mayor, Dórico, Frigio, Lidio, Mixolidio, Eolio/Menor natural, Locrio. Más **🎲 Todas las escalas** (mezcla de los 7 modos).
+- **Intervalos desde la tónica** (catálogo completo): 2ª menor, 2ª Mayor, 3ª menor, 3ª Mayor, 4ª justa, Tritono (4ª aum./5ª dis.), 5ª justa, 5ª aumentada (6ª menor), 6ª Mayor, 7ª menor, 7ª Mayor y 8ª/octava. Más **🎲 Todos los intervalos** (mezcla).
+- **🎲 Random completo** — mezcla aleatoria de todo lo anterior.
 
 ## Detalles técnicos
 

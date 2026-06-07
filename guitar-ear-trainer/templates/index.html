@@ -132,6 +132,7 @@
           class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
           <option value="single">Single note (una sola nota)</option>
           <optgroup label="Modos griegos (escala completa, una octava)">
+            <option value="scale:all">🎲 Todas las escalas (mezcla)</option>
             <option value="scale:ionian">Jónico / Mayor</option>
             <option value="scale:dorian">Dórico</option>
             <option value="scale:phrygian">Frigio</option>
@@ -141,11 +142,21 @@
             <option value="scale:locrian">Locrio</option>
           </optgroup>
           <optgroup label="Intervalos desde la tónica">
-            <option value="interval:3rd">3rd · Tercera (single note)</option>
-            <option value="interval:5th">5th · Quinta (single note)</option>
-            <option value="interval:7th">7th · Séptima (single note)</option>
+            <option value="interval:all">🎲 Todos los intervalos (mezcla)</option>
+            <option value="interval:m2">2ª menor (semitono)</option>
+            <option value="interval:M2">2ª Mayor</option>
+            <option value="interval:m3">3ª menor</option>
+            <option value="interval:M3">3ª Mayor</option>
+            <option value="interval:P4">4ª Justa</option>
+            <option value="interval:TT">Tritono (4ª aum. / 5ª dis.)</option>
+            <option value="interval:P5">5ª Justa</option>
+            <option value="interval:A5">5ª aumentada (6ª menor)</option>
+            <option value="interval:M6">6ª Mayor</option>
+            <option value="interval:m7">7ª menor</option>
+            <option value="interval:M7">7ª Mayor</option>
+            <option value="interval:P8">8ª Justa (octava)</option>
           </optgroup>
-          <option value="random">🎲 Random completo (mezcla aleatoria)</option>
+          <option value="random">🎲 Random completo (todo mezclado)</option>
         </select>
       </div>
 
@@ -444,8 +455,15 @@ const ORD_FEM    = ['1ª','2ª','3ª','4ª','5ª','6ª'];
 const ORD_SPOKEN = ['primera','segunda','tercera','cuarta','quinta','sexta'];
 const SCALE_DISPLAY    = { ionian:'Escala Mayor', dorian:'Modo Dórico', phrygian:'Modo Frigio', lydian:'Modo Lidio', mixolydian:'Modo Mixolidio', aeolian:'Escala menor', locrian:'Modo Locrio' };
 const SCALE_SPOKEN     = { ionian:'Escala mayor', dorian:'Modo dórico', phrygian:'Modo frigio', lydian:'Modo lidio', mixolydian:'Modo mixolidio', aeolian:'Escala menor natural', locrian:'Modo locrio' };
-const INTERVAL_DISPLAY = { '3rd':'3ª Mayor', '5th':'5ª Justa', '7th':'7ª Mayor' };
-const INTERVAL_SPOKEN  = { '3rd':'La tercera mayor', '5th':'La quinta justa', '7th':'La séptima mayor' };
+const INTERVAL_DISPLAY = {
+  m2:'2ª menor', M2:'2ª Mayor', m3:'3ª menor', M3:'3ª Mayor', P4:'4ª Justa', TT:'Tritono',
+  P5:'5ª Justa', A5:'5ª aum.', M6:'6ª Mayor', m7:'7ª menor', M7:'7ª Mayor', P8:'8ª (octava)'
+};
+const INTERVAL_SPOKEN = {
+  m2:'La segunda menor', M2:'La segunda mayor', m3:'La tercera menor', M3:'La tercera mayor',
+  P4:'La cuarta justa', TT:'El tritono', P5:'La quinta justa', A5:'La quinta aumentada',
+  M6:'La sexta mayor', m7:'La séptima menor', M7:'La séptima mayor', P8:'La octava'
+};
 
 const fancyNote  = s => s.replace('#', '♯');          // "Re#" -> "Re♯"  (display)
 const spokenNote = s => s.replace('#', ' sostenido'); // "Re#" -> "Re sostenido" (voice)
@@ -519,6 +537,7 @@ const state = {
   challenge: null,
   index: 0,
   matchFrames: 0,
+  armed: true,        // must "release" (silence or new note) between matches
   listening: false,
   reveal: false,      // user toggled "Ver posición"
   completed: false,   // current challenge finished (reveal as feedback)
@@ -586,6 +605,7 @@ function audioLoop() {
       else onDetected(freq);                      // normal challenge matching
     } else {
       state.matchFrames = Math.max(0, state.matchFrames - 1); // decay during silence
+      state.armed = true;                                     // a gap re-arms (lets you repeat a note, e.g. the octave)
       state.exStableCount = 0; state.exStableMidi = -1;
     }
   }
@@ -657,10 +677,12 @@ function onDetected(freq) {
 
   const expected = state.challenge.notes[state.index].pc;
   if (pc === expected) {
+    if (!state.armed) return;               // wait for a release before counting again
     state.matchFrames++;
-    if (state.matchFrames >= NEEDED_FRAMES) advance();
+    if (state.matchFrames >= NEEDED_FRAMES) { state.armed = false; advance(); }
   } else {
-    state.matchFrames = 0; // a different note resets the counter (prevents double-counting a held note)
+    state.matchFrames = 0;
+    state.armed = true;                     // a different note re-arms the matcher
   }
 }
 
@@ -704,6 +726,7 @@ async function nextChallenge() {
   state.challenge = ch;
   state.index = 0;
   state.matchFrames = 0;
+  state.armed = true;
   state.completed = false;
 
   renderSidePanel(ch);       // show note + string in the lateral panel
@@ -792,9 +815,18 @@ const FB_SCALES = {
   'locrian':    { name_es: 'Modo Locrio',                  steps: [0,1,3,5,6,8,10] },
 };
 const FB_INTERVALS = {
-  '3rd': { name_es: '3ª (Tercera mayor)', semitones: 4 },
-  '5th': { name_es: '5ª (Quinta justa)',  semitones: 7 },
-  '7th': { name_es: '7ª (Séptima mayor)', semitones: 11 },
+  m2: { name_es:'2ª menor', semitones:1 },
+  M2: { name_es:'2ª Mayor', semitones:2 },
+  m3: { name_es:'3ª menor', semitones:3 },
+  M3: { name_es:'3ª Mayor', semitones:4 },
+  P4: { name_es:'4ª justa', semitones:5 },
+  TT: { name_es:'Tritono (4ª aum. / 5ª dis.)', semitones:6 },
+  P5: { name_es:'5ª justa', semitones:7 },
+  A5: { name_es:'5ª aumentada (6ª menor)', semitones:8 },
+  M6: { name_es:'6ª Mayor', semitones:9 },
+  m7: { name_es:'7ª menor', semitones:10 },
+  M7: { name_es:'7ª Mayor', semitones:11 },
+  P8: { name_es:'8ª justa (octava)', semitones:12 },
 };
 const ORD = {1:'1ª',2:'2ª',3:'3ª',4:'4ª',5:'5ª',6:'6ª'};
 const SCALE_DEGREES = ['T','2','3','4','5','6','7','T'];
@@ -829,6 +861,10 @@ function localGenerate(mode){
   if (mode === 'random'){
     const pool = ['single', ...Object.keys(FB_SCALES).map(k=>'scale:'+k), ...Object.keys(FB_INTERVALS).map(k=>'interval:'+k)];
     mode = pool[rnd(pool.length)];
+  } else if (mode === 'scale:all'){
+    const ks = Object.keys(FB_SCALES); mode = 'scale:' + ks[rnd(ks.length)];
+  } else if (mode === 'interval:all'){
+    const ks = Object.keys(FB_INTERVALS); mode = 'interval:' + ks[rnd(ks.length)];
   }
   // semitone offsets of the whole sequence -> keep the root low enough that
   // every note stays on the playable neck (mirrors music_theory.py).

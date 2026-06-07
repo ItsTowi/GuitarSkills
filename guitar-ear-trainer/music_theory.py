@@ -53,11 +53,20 @@ SCALES = {
     'locrian':    {'name_es': 'Modo Locrio',                  'steps': [0, 1, 3, 5, 6, 8, 10]},
 }
 
-# Intervals from the tonic (diatonic / major quality)
+# Intervals from the tonic — the full chromatic set within an octave.
 INTERVALS = {
-    '3rd': {'name_es': '3ª (Tercera mayor)', 'semitones': 4},
-    '5th': {'name_es': '5ª (Quinta justa)',  'semitones': 7},
-    '7th': {'name_es': '7ª (Séptima mayor)', 'semitones': 11},
+    'm2': {'name_es': '2ª menor',                    'semitones': 1},
+    'M2': {'name_es': '2ª Mayor',                    'semitones': 2},
+    'm3': {'name_es': '3ª menor',                    'semitones': 3},
+    'M3': {'name_es': '3ª Mayor',                    'semitones': 4},
+    'P4': {'name_es': '4ª justa',                    'semitones': 5},
+    'TT': {'name_es': 'Tritono (4ª aum. / 5ª dis.)', 'semitones': 6},
+    'P5': {'name_es': '5ª justa',                    'semitones': 7},
+    'A5': {'name_es': '5ª aumentada (6ª menor)',     'semitones': 8},
+    'M6': {'name_es': '6ª Mayor',                    'semitones': 9},
+    'm7': {'name_es': '7ª menor',                    'semitones': 10},
+    'M7': {'name_es': '7ª Mayor',                    'semitones': 11},
+    'P8': {'name_es': '8ª justa (octava)',           'semitones': 12},
 }
 
 ORDINAL = {1: '1ª', 2: '2ª', 3: '3ª', 4: '4ª', 5: '5ª', 6: '6ª'}
@@ -129,7 +138,7 @@ def _note(midi, pos, degree):
 # ---------------------------------------------------------------------------
 def list_modes():
     """Return the catalogue of valid mode identifiers (for validation/UI)."""
-    modes = ['single', 'random']
+    modes = ['single', 'random', 'scale:all', 'interval:all']
     modes += ['scale:' + k for k in SCALES]
     modes += ['interval:' + k for k in INTERVALS]
     return modes
@@ -167,6 +176,10 @@ def generate(mode='single', instrument='guitar', strings=None):
         pool += ['scale:' + k for k in SCALES]
         pool += ['interval:' + k for k in INTERVALS]
         mode = random.choice(pool)
+    elif mode == 'scale:all':          # mix of every Greek mode
+        mode = 'scale:' + random.choice(list(SCALES))
+    elif mode == 'interval:all':       # mix of every interval
+        mode = 'interval:' + random.choice(list(INTERVALS))
 
     # Determine the semitone offsets of the whole sequence so we can keep the
     # root low enough that EVERY note in it stays on the playable neck.
