@@ -49,13 +49,47 @@ Abre **http://localhost:5000** en el navegador.
 El medidor inferior ("Detección en vivo") muestra en tiempo real la nota, los
 cents de afinación y la frecuencia detectada — útil como afinador y para depurar.
 
-### Instrumento (guitarra / bajo)
+### Instrumentos y afinaciones
 
-Arriba a la izquierda eliges **Guitarra (6 cuerdas, EADGBE)** o **Bajo (4 cuerdas,
-EADG)**. Al cambiar, el mástil se redibuja con el número de cuerdas correcto y el
-detector ajusta su rango y su ventana de análisis: el bajo llega hasta ~41 Hz (el
-Mi grave, E1), por debajo del rango de la guitarra, así que usa una ventana FFT
-mayor (4096) para captar bien esas frecuencias.
+Eliges **Guitarra (6 cuerdas)**, **Bajo (4 cuerdas)** o **Bajo (5 cuerdas, BEADG)**,
+y debajo la **afinación**: Estándar, Drop D, E♭ estándar o DADGAD (guitarra);
+Estándar, Drop D o E♭ (bajo). Al cambiar, el mástil se redibuja y el detector
+ajusta su rango y su ventana de análisis (el bajo de 5 llega al Si grave B0 ≈ 31 Hz,
+con FFT de 8192).
+
+### Dirección, zona del mástil y modo zurdo
+
+- **Dirección** (escalas y arpegios): ascendente, descendente o ida y vuelta.
+- **Zona del mástil**: limita los retos a una ventana de trastes (p. ej. 0–5 para
+  empezar, o 5–9 para trabajar una caja). El resto del mástil se atenúa.
+- **🫲 Zurdo**: invierte el mástil (cejuela a la derecha).
+
+### Repaso inteligente (🎯)
+
+Con el toggle **Repaso** activado, la app elige la tónica y la cuerda de cada reto
+ponderando tus estadísticas: las notas y cuerdas con peor tiempo de respuesta o más
+fallos salen más a menudo (repetición espaciada simplificada).
+
+### Metrónomo, contrarreloj y progreso
+
+- **🥁 Metrónomo** con acento de compás (2/4, 3/4, 4/4, 6/8) y **modo progresivo**
+  (+N BPM cada X compases hasta un máximo). El clic es ruido filtrado, así el
+  detector de notas no lo confunde con una nota.
+- **⏱ Contrarreloj**: ¿cuántos retos completas en 60/120 s? Guarda tu récord.
+- **📊 Progreso**: XP y niveles, precisión, tiempo medio por nota, racha de retos
+  sin fallo, **mapa de calor del mástil** (posiciones que te cuestan más), barras
+  por nota y **12 logros** desbloqueables. Todo se guarda en `localStorage` del
+  navegador (solo en tu dispositivo); puedes borrarlo desde el propio panel.
+
+### Círculo de quintas (🎼)
+
+Panel interactivo con las 12 tonalidades Mayores y sus relativos menores: armadura,
+alteraciones y escala de cada una, más un **quiz** de armaduras/relativos con racha.
+
+### Afinador a pantalla completa (⛶)
+
+Afinador cromático grande (nota, cents y aguja). La **sensibilidad del micro** se
+ajusta con un slider en la tarjeta "Detección en vivo".
 
 ### Excluir cuerdas temporalmente
 
@@ -75,8 +109,18 @@ menos una cuerda activa.
 ### Modos disponibles
 
 - **Single note** — una sola nota.
-- **Modos griegos** (escala completa, una octava ascendente): Jónico/Mayor, Dórico, Frigio, Lidio, Mixolidio, Eolio/Menor natural, Locrio. Más **🎲 Todas las escalas** (mezcla de los 7 modos).
-- **Intervalos desde la tónica** (catálogo completo): 2ª menor, 2ª Mayor, 3ª menor, 3ª Mayor, 4ª justa, Tritono (4ª aum./5ª dis.), 5ª justa, 5ª aumentada (6ª menor), 6ª Mayor, 7ª menor, 7ª Mayor y 8ª/octava. Más **🎲 Todos los intervalos** (mezcla).
+- **Escalas** (una octava, dirección configurable): los 7 modos griegos (Jónico/Mayor,
+  Dórico, Frigio, Lidio, Mixolidio, Eolio/Menor natural, Locrio) + **Pentatónica
+  Mayor y menor, escala de Blues, Menor armónica y Menor melódica**. Más
+  **🎲 Todas las escalas** (mezcla de las 12).
+- **Arpegios** (acordes nota a nota, con octava): triadas Mayor, menor, disminuida y
+  aumentada + acordes de 7ª (Maj7, m7, 7 dominante, m7♭5, dim7). Más **🎲 Todos los
+  arpegios**. Los chips muestran el grado de cada nota (T, ♭3, 5, ♭7…).
+- **Intervalos desde la tónica** (catálogo cromático completo): de 2ª menor a 8ª justa,
+  más **🎲 Todos los intervalos**.
+- **Progresiones de acordes** (tonalidad Mayor): I–IV–V, ii–V–I, I–V–vi–IV y
+  I–vi–IV–V. Por defecto tocas la tónica de cada grado; con el toggle **🎶 Triadas**
+  arpegias la triada completa de cada acorde. Más **🎲 Todas las progresiones**.
 - **🎲 Random completo** — mezcla aleatoria de todo lo anterior.
 
 ## Detalles técnicos
